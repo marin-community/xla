@@ -418,7 +418,8 @@ __device__ void RaggedAllToAllCopy(
   if (lsa_size > 0) {
     // Cost-weighted range partition. Both weights are per-element costs
     // computed on the host (see RaggedAllToAllCostWeights in the thunk).
-    // Equal weights give an unweighted byte-balanced walk.
+    // Equal weights give an unweighted byte-balanced walk. The walk visits
+    // peers in sender-relative order; the total cost does not depend on it.
     const int64_t local_cost = local_write_cost;
     const int64_t peer_cost = remote_write_cost;
     const int64_t grid = static_cast<int64_t>(gridDim.x);
@@ -449,14 +450,22 @@ __device__ void RaggedAllToAllCopy(
     int64_t update_begin = 0;
     for (int64_t update = 0; update < num_lsa_updates && update_begin < cta_end;
          ++update) {
+      // Offset the first peer by sender rank to spread concurrent writes
+      // across receivers, visiting self last within the LSA team.
+      const int64_t peer = update / num_updates_per_replica;
+      const int64_t slot = update % num_updates_per_replica;
+      const int64_t rotated_peer = (peer + my_lsa_rank + 1) % lsa_size;
+      const int64_t metadata_update =
+          rotated_peer * num_updates_per_replica + slot;
       RaggedAllToAllUpdateMetadata<kVectorSize> meta;
       if (!LoadRaggedAllToAllUpdateMetadata<kVectorSize>(
-              meta_base + update, num_updates_per_replica, num_row_elements,
-              input_buffer_offset_bytes, output_buffer_offset_bytes,
-              input_offsets_ptr, send_sizes_ptr, output_offsets_ptr, &meta)) {
+              meta_base + metadata_update, num_updates_per_replica,
+              num_row_elements, input_buffer_offset_bytes,
+              output_buffer_offset_bytes, input_offsets_ptr, send_sizes_ptr,
+              output_offsets_ptr, &meta)) {
         continue;
       }
-      const int lsa_peer = static_cast<int>(update / num_updates_per_replica);
+      const int lsa_peer = static_cast<int>(rotated_peer);
       const int64_t cost = lsa_peer == my_lsa_rank ? local_cost : peer_cost;
       const int64_t update_end =
           update_begin + meta.byte_count / kVectorSize * cost;
