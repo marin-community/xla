@@ -526,15 +526,17 @@ __device__ void RaggedAllToAllCopy(
   }
 }
 
+// Match the launch width while leaving register allocation to the compiler.
 template <int64_t kVectorSize>
-__global__ void __launch_bounds__(512) RaggedAllToAllDeviceKernelImpl(
-    struct ncclDevComm dev_comm, ncclWindow_t send_win, ncclWindow_t recv_win,
-    const int64_t* __restrict__ input_offsets_ptr,
-    const int64_t* __restrict__ send_sizes_ptr,
-    const int64_t* __restrict__ output_offsets_ptr,
-    int64_t num_updates_per_replica, int64_t num_row_elements,
-    int64_t input_buffer_offset_bytes, int64_t output_buffer_offset_bytes,
-    int32_t local_write_cost, int32_t remote_write_cost, bool cft_granted) {
+__global__ void __launch_bounds__(kRaggedAllToAllDeviceKernelThreadsPerCta)
+    RaggedAllToAllDeviceKernelImpl(
+        struct ncclDevComm dev_comm, ncclWindow_t send_win,
+        ncclWindow_t recv_win, const int64_t* __restrict__ input_offsets_ptr,
+        const int64_t* __restrict__ send_sizes_ptr,
+        const int64_t* __restrict__ output_offsets_ptr,
+        int64_t num_updates_per_replica, int64_t num_row_elements,
+        int64_t input_buffer_offset_bytes, int64_t output_buffer_offset_bytes,
+        int32_t local_write_cost, int32_t remote_write_cost, bool cft_granted) {
   // NCCL device barrier/GIN APIs emit scope-qualified atomics that require
   // sm_60+. Lower architectures compile to an empty stub; the kernel is only
   // launched when the device supports NCCL device comms.
