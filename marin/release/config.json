@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "jax_commit": "2d66622450e2c8633cda2307688ef7aa294bd6eb",
-  "jax_version": "0.11.1",
+  "jax_commit": "f89b64d60e936e8612f15d8d5dd0c0003d5007fb",
+  "jax_version": "0.12.1",
   "bazel_jobs": 4,
   "max_wheel_size_mb": 400,
   "validation": {
